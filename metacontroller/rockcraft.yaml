@@ -1,10 +1,10 @@
-# Based on https://github.com/metacontroller/metacontroller/blob/v4.11.22/Dockerfile
+# Based on https://github.com/metacontroller/metacontroller/blob/v4.17.6/Dockerfile
 name: metacontroller
 summary: Metacontroller in a rock.
 description: "Metacontroller  is an add-on for Kubernetes that makes it easy to write and deploy custom controllers in the form of simple scripts."
-version: "4.11.22"
+version: "4.17.6"
 license: Apache-2.0
-base: ubuntu@22.04
+base: ubuntu@26.04
 run-user: _daemon_
 services:
   metacontroller:
@@ -20,17 +20,27 @@ parts:
     plugin: go
     source: https://github.com/metacontroller/metacontroller
     source-type: git
-    source-tag: "v4.11.22"
+    source-tag: "v4.17.6"
     build-snaps:
-      - go/1.23/stable
+      # Upstream builds with the Go version from .mise.toml
+      # See: https://github.com/metacontroller/metacontroller/blob/v4.17.6/.mise.toml
+      - go/1.27/stable
       # goreleaser executable needed for `make build`
-      # See: https://github.com/metacontroller/metacontroller/blob/v4.11.22/Makefile#L22
+      # See: https://github.com/metacontroller/metacontroller/blob/v4.17.6/Makefile#L20
       - goreleaser/latest/stable
     build-environment:
       - CGO_ENABLED: 0
     stage-packages:
       - ca-certificates
     override-build: |
+      # Code generators needed by `make build`, pinned as in upstream's .mise.toml.
+      # Installed outside $CRAFT_PART_INSTALL so they are not shipped in the rock.
+      export GOBIN="${CRAFT_PART_BUILD}/.tools"
+      export PATH="${GOBIN}:${PATH}"
+      for tool in deepcopy-gen client-gen lister-gen informer-gen; do
+        go install "k8s.io/code-generator/cmd/${tool}@v0.37.1"
+      done
+
       make build
       mkdir -p ${CRAFT_PART_INSTALL}/usr/bin
       install -D metacontroller ${CRAFT_PART_INSTALL}/usr/bin
@@ -40,6 +50,6 @@ parts:
     override-build: |
       mkdir -p ${CRAFT_PART_INSTALL}/usr/share/rocks
       (echo "# os-release" && cat /etc/os-release && echo "# dpkg-query" && \
-      dpkg-query --root=${CRAFT_PROJECT_DIR}/../bundles/ubuntu-22.04/rootfs/ -f '${db:Status-Abbrev},${binary:Package},${Version},${source:Package},${Source:Version}\n' -W) \
+      dpkg-query --root=${CRAFT_PROJECT_DIR}/../bundles/ubuntu-26.04/rootfs/ -f '${db:Status-Abbrev},${binary:Package},${Version},${source:Package},${Source:Version}\n' -W) \
       > ${CRAFT_PART_INSTALL}/usr/share/rocks/dpkg.query
 
